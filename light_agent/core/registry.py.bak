@@ -1,0 +1,65 @@
+"""Registry for agents and tools (inspired by Skywork's design)."""
+
+from typing import Any, Type
+
+
+class Registry:
+    """
+    Simple registry for managing agents/tools.
+
+    Usage:
+        AGENT = Registry("agent")
+
+        @AGENT.register_module(name="general_agent")
+        class GeneralAgent(BaseAgent):
+            pass
+
+        # Later:
+        agent_cls = AGENT.get("general_agent")
+    """
+
+    def __init__(self, name: str):
+        self.name = name
+        self._registry: dict[str, Type] = {}
+
+    def register_module(self, name: str | None = None, force: bool = False):
+        """
+        Decorator to register a module.
+
+        Args:
+            name: Module name (defaults to class name)
+            force: Whether to overwrite existing registration
+        """
+
+        def decorator(cls: Type) -> Type:
+            module_name = name or cls.__name__
+            if module_name in self._registry and not force:
+                raise KeyError(f"{module_name} already registered in {self.name}")
+            self._registry[module_name] = cls
+            return cls
+
+        return decorator
+
+    def get(self, name: str) -> Type:
+        """Get registered module by name."""
+        if name not in self._registry:
+            raise KeyError(f"{name} not found in {self.name} registry")
+        return self._registry[name]
+
+    def build(self, cfg: dict) -> Any:
+        """Build module from config dict."""
+        if "type" not in cfg:
+            raise KeyError("Config must contain 'type' field")
+        module_type = cfg.pop("type")
+        cls = self.get(module_type)
+        return cls(**cfg)
+
+    def list_modules(self) -> list[str]:
+        """List all registered module names."""
+        return list(self._registry.keys())
+
+
+# Global registries
+AGENT = Registry("agent")
+TOOL = Registry("tool")
+MODEL = Registry("model")
