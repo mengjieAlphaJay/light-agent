@@ -14,12 +14,9 @@ Key Concepts:
 - Everything is callable: Tool/Agent/Workflow can be nested
 """
 
-import os
 import asyncio
-import json
-from typing import Any, Optional, List, Callable as CallableType
+from typing import Any, Optional, List
 from jinja2 import Template
-from dotenv import load_dotenv
 
 from light_agent.core.message import ChatMessage, ToolCall
 from light_agent.core.tool import AsyncTool, ToolResult
@@ -67,6 +64,7 @@ class BaseAgent:
         verbose: bool = True,
         mode: str = "react",
         workflow: Optional["Workflow"] = None,
+        reasoning_logger: Optional[Any] = None,
     ):
         """
         Initialize agent.
@@ -81,6 +79,7 @@ class BaseAgent:
             verbose: Whether to print logs
             mode: Execution mode - "react" or "workflow"
             workflow: Workflow definition (for workflow mode)
+            reasoning_logger: Optional ReasoningLogger for structured logging
         """
         self.mode = mode
         self.workflow = workflow
@@ -90,6 +89,7 @@ class BaseAgent:
         self.max_steps = max_steps
         self.name = name
         self.verbose = verbose
+        self.reasoning_logger = reasoning_logger
 
         # Register callables (tools, agents, workflows)
         self.callables = {}
@@ -146,34 +146,14 @@ class BaseAgent:
             OPENAI_API_BASE_URL: Optional - API base URL (alternative)
             OPENAI_BASE_URL: Optional - API base URL (fallback)
         """
-        # Load environment variables
-        load_dotenv()
+        from light_agent.llm import LLMConfig, create_openai_model
 
-        # Get API key
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "OPENAI_API_KEY not found in environment variables. "
-                "Please set it in .env file or system environment."
-            )
-
-        # Get base URL (support both naming conventions)
-        base_url = (
-            os.getenv("OPENAI_API_BASE_URL") or
-            os.getenv("OPENAI_BASE_URL") or
-            "https://api.openai.com/v1"
-        )
-
-        # Import OpenAIModel here to avoid circular dependency
-        from light_agent.models.openai import OpenAIModel
-
-        # Create model
-        model = OpenAIModel(
+        config = LLMConfig.from_env(
+            default_model=model_id,
             model_id=model_id,
-            api_key=api_key,
-            base_url=base_url,
-            temperature=temperature
+            model_env_vars=(),
         )
+        model = create_openai_model(config, temperature=temperature)
 
         # Create agent instance
         return cls(
@@ -315,7 +295,14 @@ class BaseAgent:
             tools=list(self.tools.values()),
         )
 
-        # Log response
+        # Log reasoning to file (structured)
+        if self.reasoning_logger and response.content:
+            await self.reasoning_logger.log_reasoning_step(
+                step_num=self.step_count,
+                thought=response.content[:500]  # 限制长度
+            )
+
+        # Log response to stdout (verbose)
         if response.tool_calls:
             self._log(f"Planning to call {len(response.tool_calls)} tools")
             for tc in response.tool_calls:
@@ -352,10 +339,27 @@ class BaseAgent:
                     )
                 )
                 self._log(f"Tool {tool_calls[i].name} failed: {result}", level="ERROR")
+
+                # Log to file
+                if self.reasoning_logger:
+                    await self.reasoning_logger.log_tool_call(
+                        tool_name=tool_calls[i].name,
+                        args=tool_calls[i].arguments,
+                        result_summary=f"ERROR: {str(result)[:200]}"
+                    )
             else:
                 tool_results.append(result)
                 status = "✓" if result.success else "✗"
                 self._log(f"{status} {tool_calls[i].name}: {str(result.output)[:100]}...")
+
+                # Log to file (简化结果摘要)
+                if self.reasoning_logger:
+                    result_summary = str(result.output)[:300] if result.success else f"ERROR: {result.error[:200]}"
+                    await self.reasoning_logger.log_tool_call(
+                        tool_name=tool_calls[i].name,
+                        args=tool_calls[i].arguments,
+                        result_summary=result_summary
+                    )
 
         return tool_results
 
@@ -398,7 +402,25 @@ class BaseAgent:
             for tool_call, result in zip(assistant_message.tool_calls, tool_results):
                 # Format tool result as string
                 if result.success:
-                    content = str(result.output)
+                    if result.structured_output:
+                        structured_lines = [f"Tool '{tool_call.name}' structured result:"]
+
+                        for key, value in result.structured_output.items():
+                            if key == "preview_works" and isinstance(value, list):
+                                structured_lines.append(f"- preview_works_count: {len(value)}")
+                                continue
+                            structured_lines.append(f"- {key}: {value}")
+
+                        if result.display_text:
+                            structured_lines.append("")
+                            structured_lines.append("Display text:")
+                            structured_lines.append(result.display_text)
+
+                        content = "\n".join(structured_lines)
+                    elif result.display_text:
+                        content = result.display_text
+                    else:
+                        content = str(result.output)
                 else:
                     content = f"Error: {result.error}"
 

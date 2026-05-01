@@ -1,19 +1,12 @@
-"""
-General Agent - Configuration-driven agent for general tasks.
+"""General Agent - configuration-driven agent for general tasks."""
 
-Key Design (Skywork-inspired):
-- Just loads prompts from YAML
-- No custom logic - everything in prompts
-- Minimal code (~30 lines!)
-"""
-
-import yaml
 from pathlib import Path
 
 from light_agent.core.base_agent import BaseAgent
 from light_agent.core.tool import AsyncTool
 from light_agent.core.registry import AGENT
 from light_agent.models.base import BaseModel as BaseModelInterface
+from light_agent.prompt_loader import load_prompt_bundle
 
 
 @AGENT.register_module(name="general_agent")
@@ -48,18 +41,14 @@ class GeneralAgent(BaseAgent):
             max_steps: Max ReAct steps
             verbose: Whether to print logs
         """
-        # Load prompts from YAML
+        # Load prompts from YAML or Markdown
         if prompt_path is None:
             # Default to prompt.yaml in the same directory as this file
             prompt_path = Path(__file__).parent / "prompt.yaml"
         else:
             prompt_path = Path(prompt_path)
 
-        if not prompt_path.exists():
-            raise FileNotFoundError(f"Prompt file not found: {prompt_path}")
-
-        with open(prompt_path, "r", encoding="utf-8") as f:
-            prompts = yaml.safe_load(f)
+        prompts = load_prompt_bundle(prompt_path)
 
         # Initialize base agent with loaded prompts
         super().__init__(

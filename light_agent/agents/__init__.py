@@ -5,12 +5,6 @@ from .deep_search_agent import DeepSearchAgent
 from .deep_search_v2 import DeepSearchV2Agent
 from .section_writer import SectionWriterAgent
 from .deep_research_v3 import DeepResearchV3Agent
-from .deep_research import (
-    DeepResearchOrchestrator,
-    ResearchReport,
-    ResearchPlan,
-    ResearchSection
-)
 
 __all__ = [
     "GeneralAgent",
@@ -18,8 +12,26 @@ __all__ = [
     "DeepSearchV2Agent",
     "SectionWriterAgent",
     "DeepResearchV3Agent",
-    "DeepResearchOrchestrator",
-    "ResearchReport",
-    "ResearchPlan",
-    "ResearchSection"
 ]
+
+try:
+    from .deep_research import (
+        DeepResearchOrchestrator,
+        ResearchReport,
+        ResearchPlan,
+        ResearchSection,
+    )
+except ImportError:
+    DeepResearchOrchestrator = None
+    ResearchReport = None
+    ResearchPlan = None
+    ResearchSection = None
+else:
+    __all__.extend(
+        [
+            "DeepResearchOrchestrator",
+            "ResearchReport",
+            "ResearchPlan",
+            "ResearchSection",
+        ]
+    )

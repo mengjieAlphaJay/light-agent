@@ -2,6 +2,7 @@
 
 import json
 from typing import Any
+
 from openai import AsyncOpenAI
 
 from light_agent.core.message import ChatMessage, ToolCall
@@ -30,9 +31,10 @@ class OpenAIModel(BaseModelInterface):
         base_url: str = "https://api.openai.com/v1",
         temperature: float = 0.7,
         max_tokens: int | None = None,
+        http_client: Any | None = None,
     ):
         self.model_id = model_id
-        self.client = AsyncOpenAI(api_key=api_key, base_url=base_url)
+        self.client = AsyncOpenAI(api_key=api_key, base_url=base_url, http_client=http_client)
         self.temperature = temperature
         self.max_tokens = max_tokens
 

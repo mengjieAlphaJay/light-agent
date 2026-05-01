@@ -158,9 +158,8 @@ class Registry:
         Returns:
             AsyncTool wrapper class
         """
-        from abc import ABC
-        from pydantic import BaseModel, Field
-        from light_agent.core.tool import ToolResult
+        from pydantic import Field
+        from light_agent.core.tool import AsyncTool, ToolResult
 
         # Use closure to capture variables
         _func = func
@@ -171,7 +170,7 @@ class Registry:
         _bound_instance = bound_instance
 
         # Dynamically create wrapper class
-        class FunctionToolWrapper(BaseModel, ABC):
+        class FunctionToolWrapper(AsyncTool):
             """Dynamically generated tool wrapper for function/method."""
 
             # AsyncTool required fields
@@ -217,21 +216,44 @@ class Registry:
                     if isinstance(result, ToolResult):
                         return result
                     else:
-                        return ToolResult(output=result)
+                        tool_result = ToolResult(output=result)
+
+                        if isinstance(result, str):
+                            tool_result.display_text = result
+
+                        if _is_method and self._instance is not None and hasattr(self._instance, "get_last_result"):
+                            last_result = self._instance.get_last_result()
+                            if isinstance(last_result, dict):
+                                tool_result.structured_output = last_result
+
+                                artifacts = {
+                                    key: value for key, value in last_result.items()
+                                    if isinstance(value, str)
+                                    and (
+                                        key.endswith("_file")
+                                        or key.endswith("_dir")
+                                        or key.endswith("_path")
+                                    )
+                                }
+                                if artifacts:
+                                    tool_result.artifacts = artifacts
+
+                                metadata = {
+                                    key: value for key, value in last_result.items()
+                                    if key in {
+                                        "data_source",
+                                        "execution_time",
+                                        "works_count",
+                                        "cache_key",
+                                    }
+                                }
+                                if metadata:
+                                    tool_result.metadata = metadata
+
+                        return tool_result
 
                 except Exception as e:
                     return ToolResult(output=None, error=f"Tool execution error: {str(e)}")
-
-            def to_dict(self) -> dict:
-                """Convert tool to dict format for LLM function calling."""
-                return {
-                    "type": "function",
-                    "function": {
-                        "name": self.name,
-                        "description": self.description,
-                        "parameters": self.parameters,
-                    },
-                }
 
         # Set class name for debugging
         FunctionToolWrapper.__name__ = f"{tool_name}_Tool"

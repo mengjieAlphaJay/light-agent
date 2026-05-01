@@ -36,6 +36,8 @@ from light_agent.core.registry import AGENT, TOOL, MODEL
 
 # Re-export models for convenience
 from light_agent.models import OpenAIModel, BaseModel, ModelResponse
+from light_agent.llm import LLMConfig, create_openai_client, create_openai_model
+from light_agent.prompt_loader import DEFAULT_TASK_PROMPT, load_prompt_bundle
 
 # Re-export state management
 from light_agent.state import BaseState, BaseAnalysisState, BaseAgentState
@@ -56,6 +58,11 @@ __all__ = [
     "OpenAIModel",
     "BaseModel",
     "ModelResponse",
+    "LLMConfig",
+    "create_openai_client",
+    "create_openai_model",
+    "load_prompt_bundle",
+    "DEFAULT_TASK_PROMPT",
     # State
     "BaseState",
     "BaseAnalysisState",
